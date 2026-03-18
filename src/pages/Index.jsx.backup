@@ -1,0 +1,841 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { 
+  Sparkles, 
+  Target, 
+  Users, 
+  Palette, 
+  TrendingUp, 
+  MessageSquare, 
+  Zap, 
+  Heart,
+  BookOpen,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  Lightbulb,
+  Star,
+  ArrowLeft,
+  FileText,
+  Globe,
+  RefreshCw
+} from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { toast } from 'sonner';
+
+// 示例场景数据
+const EXAMPLE_SCENARIOS = [
+  {
+    id: 1,
+    title: "智能客服助手",
+    description: "一个基于AI的智能客服系统，能够自动回答用户问题、转接人工客服、记录对话历史，支持多轮对话和情感识别",
+    brandTone: "专业严谨",
+    targetUsers: ["C端用户", "客服团队"],
+    language: "chinese",
+    icon: MessageSquare
+  },
+  {
+    id: 2,
+    title: "团队协作白板",
+    description: "一个在线协作白板工具，支持多人实时编辑、 sticky notes、流程图绘制、头脑风暴、视频会议集成",
+    brandTone: "年轻活力",
+    targetUsers: ["B端企业", "设计团队", "产品团队"],
+    language: "chinese",
+    icon: Users
+  },
+  {
+    id: 3,
+    title: "健康习惯追踪",
+    description: "一个帮助用户养成健康习惯的应用，支持喝水提醒、运动打卡、睡眠记录、饮食习惯分析，带有游戏化激励机制",
+    brandTone: "温暖亲民",
+    targetUsers: ["C端用户", "健康关注者"],
+    language: "chinese",
+    icon: Heart
+  }
+];
+
+// 品牌调性选项
+const BRAND_TONES = [
+  { value: 'professional', label: '专业严谨', desc: '稳重大气，适合企业级产品' },
+  { value: 'youthful', label: '年轻活力', desc: '活泼有趣，适合年轻用户群体' },
+  { value: 'tech', label: '科技未来', desc: '前沿创新，适合科技产品' },
+  { value: 'warm', label: '温暖亲民', desc: '友好亲和，适合生活服务类' },
+  { value: 'minimal', label: '简约现代', desc: '简洁明了，适合工具类产品' }
+];
+
+// 命名类型配置
+const NAME_TYPES = {
+  direct: { label: '直白型', color: 'bg-blue-500', icon: Target },
+  metaphor: { label: '隐喻型', color: 'bg-purple-500', icon: Lightbulb },
+  emotional: { label: '情感型', color: 'bg-pink-500', icon: Heart },
+  verb: { label: '动词型', color: 'bg-green-500', icon: Zap }
+};
+
+const Index = () => {
+  const [formData, setFormData] = useState({
+    featureDescription: '',
+    brandTone: '',
+    targetUsers: [],
+    language: 'chinese' // 默认中文
+  });
+  const [generatedNames, setGeneratedNames] = useState([]);
+  const [activeTab, setActiveTab] = useState('input');
+  const [selectedType, setSelectedType] = useState('all');
+
+  // AI 生成命名
+  const { refetch: generateNames, isFetching: isGenerating } = useQuery({
+    queryKey: ['generateNames', formData],
+    queryFn: async () => {
+      const isEnglish = formData.language === 'english';
+      
+      const prompt = isEnglish ? 
+        `You are a professional product naming expert. Please generate 10 naming options for the following product feature.
+
+Feature Description: ${formData.featureDescription}
+Brand Tone: ${formData.brandTone || 'Not specified'}
+Target Users: ${formData.targetUsers.join(', ')}
+
+Requirements:
+1. Generate 10 naming options, each including: name, type, and reasoning
+2. Type definitions:
+   - direct (Direct type): Directly describes the function
+   - metaphor (Metaphor type): Uses metaphorical associations
+   - emotional (Emotional type): Conveys emotional value
+   - verb (Verb type): Emphasizes action and participation
+3. Distribution: 2-3 names for each type
+4. Evaluation dimensions:
+   - pronunciation: Pronunciation difficulty (easy/medium/hard)
+   - memorability: Memory difficulty (easy/medium/hard)
+   - trademarkRisk: Trademark risk (low/medium/high)
+   - trademarkAdvice: Trademark registration advice (brief sentence)
+5. Scoring dimensions (1-10):
+   - creativity: Creativity
+   - memorability: Memorability
+   - brandFit: Brand fit
+   - globalPotential: Global potential
+   - overall: Overall score (1 decimal place)
+
+IMPORTANT:
+1. Return ONLY pure JSON, no other text, markdown code blocks or explanations
+2. Do NOT use markdown code blocks
+3. Use English double quotes, not single quotes
+4. Ensure JSON format is correct, all quotes and brackets are paired
+5. Do NOT add newlines within strings
+
+Return format:
+{"names":[{"name":"Name","type":"direct","reasoning":"Reasoning","feasibility":{"pronunciation":"easy","memorability":"easy","trademarkRisk":"low","trademarkAdvice":"Advice"},"scores":{"creativity":8,"memorability":9,"brandFit":8,"globalPotential":7,"overall":8.0}}]}`
+      :
+        `你是一个专业的产品命名专家。请为以下产品功能生成10个命名方案。
+
+产品功能描述：${formData.featureDescription}
+品牌调性：${formData.brandTone || '未指定'}
+目标用户：${formData.targetUsers.join('、')}
+
+要求：
+1. 生成10个命名方案，每个包含：名称、类型、命名理由
+2. 类型说明：
+   - direct（直白型）：直接描述功能
+   - metaphor（隐喻型）：使用比喻联想
+   - emotional（情感型）：传递情感价值
+   - verb（动词型）：强调行动参与
+3. 类型分布：每种类型2-3个
+4. 评估维度：
+   - pronunciation: 发音难易度（easy/medium/hard）
+   - memorability: 记忆难度（easy/medium/hard）
+   - trademarkRisk: 商标风险（low/medium/high）
+   - trademarkAdvice: 商标注册建议（简短一句话）
+5. 评分维度（1-10分）：
+   - creativity: 创意性
+   - memorability: 易记性
+   - brandFit: 品牌契合度
+   - globalPotential: 国际化潜力
+   - overall: 综合得分（保留1位小数）
+
+重要：
+1. 只返回纯JSON，不要有任何其他文字、代码块标记或说明
+2. 不要使用markdown代码块
+3. 使用英文双引号，不要用中文引号或单引号
+4. 确保JSON格式正确，所有引号和括号都成对
+5. 不要在字符串中添加换行符
+
+返回格式示例：
+{"names":[{"name":"命名","type":"direct","reasoning":"理由","feasibility":{"pronunciation":"easy","memorability":"easy","trademarkRisk":"low","trademarkAdvice":"建议"},"scores":{"creativity":8,"memorability":9,"brandFit":8,"globalPotential":7,"overall":8.0}}]}`;
+
+      const { data, error } = await supabase.functions.invoke('nocode-friday-ai', {
+        body: { content: prompt }
+      });
+
+      if (error) {
+        console.error('AI Error:', error);
+        toast.error(`AI 服务错误: ${error.message}`);
+        throw error;
+      }
+
+      console.log('AI Response:', data.content);
+      console.log('AI Response length:', data.content?.length);
+
+      try {
+        // 尝试多种方式解析 JSON
+        let jsonStr = data.content;
+        
+        // 预处理：清理可能的格式问题
+        // 1. 移除 markdown 代码块标记
+        jsonStr = jsonStr.replace(/```json\s*/gi, '').replace(/```\s*/g, '');
+        // 2. 移除开头和结尾的非JSON字符
+        jsonStr = jsonStr.trim();
+        // 3. 修复常见的JSON格式问题
+        // 替换中文引号为英文引号
+        jsonStr = jsonStr.replace(/[""]/g, '"');
+        // 替换单引号为双引号（如果是在键值对中）
+        jsonStr = jsonStr.replace(/'/g, '"');
+        // 4. 移除字符串中的换行符（可能导致解析失败）
+        jsonStr = jsonStr.replace(/\n/g, ' ');
+        
+        console.log('Preprocessed JSON preview:', jsonStr.substring(0, 200) + '...');
+        
+        // 方法1: 直接解析
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (parsed.names && Array.isArray(parsed.names) && parsed.names.length > 0) {
+            console.log('✅ Direct parse success:', parsed.names.length, 'names');
+            setGeneratedNames(parsed.names);
+            toast.success(`成功生成 ${parsed.names.length} 个命名方案！`);
+            setActiveTab('results');
+            return parsed.names;
+          }
+        } catch (e) {
+          console.log('⚠️ Direct parse failed, trying extraction...');
+          
+          // 方法2: 提取 JSON 对象
+          const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            let matchStr = jsonMatch[0];
+            // 再次清理
+            matchStr = matchStr.replace(/[""]/g, '"').replace(/'/g, '"');
+            
+            try {
+              const parsed = JSON.parse(matchStr);
+              if (parsed.names && Array.isArray(parsed.names) && parsed.names.length > 0) {
+                console.log('✅ Extract parse success:', parsed.names.length, 'names');
+                setGeneratedNames(parsed.names);
+                toast.success(`成功生成 ${parsed.names.length} 个命名方案！`);
+                setActiveTab('results');
+                return parsed.names;
+              }
+            } catch (e2) {
+              console.log('⚠️ Extract parse also failed:', e2.message);
+            }
+          }
+        }
+        
+        // 如果都失败了，抛出错误（会触发重试）
+        console.error('❌ All parse attempts failed, will retry...');
+        throw new Error('JSON 解析失败');
+        
+      } catch (e) {
+        console.error('Parse error:', e.message);
+        // 不显示toast，让重试机制处理
+        throw e;
+      }
+    },
+    enabled: false,
+    retry: 1,
+    onError: (error) => {
+      // 只在最终失败后显示错误提示
+      console.error('❌ Final error after all retries:', error);
+      toast.error('命名生成失败，请检查输入后重试');
+    }
+  });
+
+  // 加载示例场景
+  const loadExample = (scenario) => {
+    setFormData({
+      featureDescription: scenario.description,
+      brandTone: scenario.brandTone,
+      targetUsers: scenario.targetUsers,
+      language: scenario.language || 'chinese'
+    });
+    toast.success(`已加载示例：${scenario.title}`);
+  };
+
+  // 筛选命名结果
+  const filteredNames = generatedNames.filter(name => 
+    selectedType === 'all' || name.type === selectedType
+  );
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* 顶部导航栏 */}
+      <div className="border-b bg-white sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 bg-blue-600 rounded flex items-center justify-center">
+              <Sparkles className="h-4 w-4 text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold text-gray-900">产品功能命名生成器</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="ghost" 
+              size="sm"
+              onClick={() => setActiveTab('framework')}
+              className="text-gray-600"
+            >
+              <BookOpen className="h-4 w-4 mr-2" />
+              评估框架
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsContent value="input" className="mt-0">
+            <div className="grid grid-cols-12 gap-6">
+              {/* 左侧：输入表单 */}
+              <div className="col-span-5">
+                <Card>
+                  <CardHeader className="pb-4">
+                    <CardTitle className="text-base">命名需求</CardTitle>
+                    <CardDescription>填写产品功能信息</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-5">
+
+              {/* 右侧：示例场景 */}
+              <div className="col-span-7">
+                <Card className="h-full">
+                  <CardHeader className="pb-4">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <FileText className="h-4 w-4" />
+                      示例场景
+                    </CardTitle>
+                    <CardDescription>点击加载示例快速体验</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      {EXAMPLE_SCENARIOS.map((scenario) => {
+                        const IconComponent = scenario.icon;
+                        return (
+                          <div 
+                            key={scenario.id}
+                            className="flex items-start gap-3 p-3 rounded-lg border hover:border-blue-300 hover:bg-gray-50 cursor-pointer transition-colors"
+                            onClick={() => loadExample(scenario)}
+                          >
+                            <div className="p-2 bg-gray-100 rounded">
+                              <IconComponent className="h-4 w-4 text-gray-600" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-sm mb-1">{scenario.title}</div>
+                              <div className="text-xs text-gray-500 line-clamp-2">
+                                {scenario.description}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+              
+              {/* 功能描述 */}
+              <div className="col-span-12 lg:col-span-5">
+                <div className="space-y-2">
+                  <Label htmlFor="description" className="text-sm font-medium">
+                    功能描述 <span className="text-red-500">*</span>
+                  </Label>
+                  <Textarea
+                    id="description"
+                    placeholder="描述产品功能的核心特点、使用场景、解决的问题等..."
+                    value={formData.featureDescription}
+                    onChange={(e) => setFormData({...formData, featureDescription: e.target.value})}
+                    rows={6}
+                    className="resize-none text-sm"
+                  />
+                </div>
+                
+                <div className="grid grid-cols-3 gap-3">
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">命名语言</Label>
+                    <Select 
+                      value={formData.language} 
+                      onValueChange={(value) => setFormData({...formData, language: value})}
+                    >
+                      <SelectTrigger className="text-sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="chinese">中文</SelectItem>
+                        <SelectItem value="english">English</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">品牌调性</Label>
+                    <Select 
+                      value={formData.brandTone} 
+                      onValueChange={(value) => setFormData({...formData, brandTone: value})}
+                    >
+                      <SelectTrigger className="text-sm">
+                        <SelectValue placeholder="选择" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BRAND_TONES.map((tone) => (
+                          <SelectItem key={tone.value} value={tone.label}>
+                            {tone.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">
+                      目标用户 <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      placeholder="如：C端用户、B端企业"
+                      value={formData.targetUsers.join('、')}
+                      onChange={(e) => setFormData({
+                        ...formData, 
+                        targetUsers: e.target.value.split('、').filter(Boolean)
+                      })}
+                      className="text-sm"
+                    />
+                  </div>
+                </div>
+
+                <Separator className="my-4" />
+
+                {/* 生成按钮 */}
+                <Button 
+                  className="w-full"
+                  onClick={() => generateNames()}
+                  disabled={!formData.featureDescription || formData.targetUsers.length === 0 || isGenerating}
+                >
+                  {isGenerating ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      生成中...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4 mr-2" />
+                      生成命名方案
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="results" className="mt-0">
+            <div className="max-w-6xl mx-auto">
+              {/* 筛选栏 */}
+              <div className="flex items-center gap-3 mb-6">
+                <span className="text-sm font-medium text-gray-700">命名类型：</span>
+                <div className="flex gap-2">
+                  <Button
+                    variant={selectedType === 'all' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setSelectedType('all')}
+                  >
+                    全部 ({generatedNames.length})
+                  </Button>
+                  {Object.entries(NAME_TYPES).map(([key, config]) => {
+                    const count = generatedNames.filter(n => n.type === key).length;
+                    const IconComponent = config.icon;
+                    return (
+                      <Button
+                        key={key}
+                        variant={selectedType === key ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => setSelectedType(key)}
+                        className="gap-2"
+                      >
+                        <IconComponent className="h-4 w-4" />
+                        {config.label} ({count})
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 命名卡片网格 */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredNames.map((name, index) => {
+                  const typeConfig = NAME_TYPES[name.type];
+                  const IconComponent = typeConfig.icon;
+                  
+                  return (
+                    <Card key={index} className="hover:shadow-xl transition-all">
+                      <CardHeader>
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <CardTitle className="text-2xl mb-2">{name.name}</CardTitle>
+                            <Badge className={`${typeConfig.color} text-white gap-1`}>
+                              <IconComponent className="h-3 w-3" />
+                              {typeConfig.label}
+                            </Badge>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-2xl font-bold text-blue-600">
+                              {name.scores.overall.toFixed(1)}
+                            </div>
+                            <div className="text-xs text-gray-500">综合得分</div>
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {/* 命名理由 */}
+                        <div>
+                          <div className="text-sm font-medium text-gray-700 mb-1">命名理由</div>
+                          <p className="text-sm text-gray-600">{name.reasoning}</p>
+                        </div>
+
+                        {/* 可行性评估 */}
+                        <div>
+                          <div className="text-sm font-medium text-gray-700 mb-2">可行性评估</div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-gray-600">发音难度</span>
+                              <FeasibilityBadge level={name.feasibility.pronunciation} />
+                            </div>
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-gray-600">记忆难度</span>
+                              <FeasibilityBadge level={name.feasibility.memorability} />
+                            </div>
+                            <div className="flex items-center justify-between text-sm">
+                              <span className="text-gray-600">商标风险</span>
+                              <RiskBadge level={name.feasibility.trademarkRisk} />
+                            </div>
+                          </div>
+                          {name.feasibility.trademarkAdvice && (
+                            <p className="text-xs text-gray-500 mt-2 italic">
+                              💡 {name.feasibility.trademarkAdvice}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* 评分 */}
+                        <div>
+                          <div className="text-sm font-medium text-gray-700 mb-2">维度评分</div>
+                          <div className="space-y-2">
+                            <ScoreBar label="创意性" score={name.scores.creativity} />
+                            <ScoreBar label="易记性" score={name.scores.memorability} />
+                            <ScoreBar label="品牌契合" score={name.scores.brandFit} />
+                            <ScoreBar label="国际化" score={name.scores.globalPotential} />
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+
+              {/* 重新生成按钮 */}
+              <div className="mt-8 text-center">
+                <Button 
+                  variant="outline" 
+                  size="lg"
+                  onClick={() => setActiveTab('input')}
+                  className="mr-4"
+                >
+                  修改需求
+                </Button>
+                <Button 
+                  size="lg"
+                  onClick={() => generateNames()}
+                  disabled={isGenerating}
+                >
+                  重新生成
+                </Button>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="framework" className="mt-0">
+            <div className="max-w-4xl mx-auto">
+              {/* 返回按钮 */}
+              <div className="mb-4">
+                <Button 
+                  variant="ghost" 
+                  onClick={() => setActiveTab('input')}
+                  className="gap-2"
+                >
+                  ← 返回主页面
+                </Button>
+              </div>
+              
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-2xl flex items-center gap-2">
+                    <BookOpen className="h-6 w-6 text-blue-500" />
+                    命名评估框架说明
+                  </CardTitle>
+                  <CardDescription>
+                    了解我们的评估维度和方法论
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="prose prose-sm max-w-none">
+                  {/* 四种命名类型 */}
+                  <div className="mb-8">
+                    <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                      <Target className="h-5 w-5 text-blue-500" />
+                      四种命名类型
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {Object.entries(NAME_TYPES).map(([key, config]) => {
+                        const IconComponent = config.icon;
+                        const descriptions = {
+                          direct: '直接描述功能特点，清晰明了，用户一看就懂。适合工具类、专业类产品。',
+                          metaphor: '使用比喻或联想，富有创意和画面感。适合想要突出品牌个性的产品。',
+                          emotional: '传递情感价值，引发用户共鸣。适合生活服务、社交类产品。',
+                          verb: '以动词为核心，强调行动和参与感。适合互动性强、高频使用的产品。'
+                        };
+                        const examples = {
+                          direct: '例：智能客服、数据看板、文件管理',
+                          metaphor: '例：小管家、智慧眼、灵感库',
+                          emotional: '例：贴心助手、温暖家、陪伴者',
+                          verb: '例：发现、探索、创造'
+                        };
+                        
+                        return (
+                          <Card key={key}>
+                            <CardContent className="pt-6">
+                              <div className="flex items-center gap-2 mb-2">
+                                <div className={`p-2 rounded-lg ${config.color} text-white`}>
+                                  <IconComponent className="h-4 w-4" />
+                                </div>
+                                <div className="font-semibold">{config.label}</div>
+                              </div>
+                              <p className="text-sm text-gray-600 mb-2">{descriptions[key]}</p>
+                              <p className="text-xs text-gray-500 italic">{examples[key]}</p>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <Separator className="my-6" />
+
+                  {/* 可行性评估 */}
+                  <div className="mb-8">
+                    <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                      <CheckCircle2 className="h-5 w-5 text-green-500" />
+                      可行性评估维度
+                    </h3>
+                    <div className="space-y-4">
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start gap-3">
+                            <div className="p-2 bg-blue-100 rounded-lg">
+                              <MessageSquare className="h-5 w-5 text-blue-600" />
+                            </div>
+                            <div>
+                              <div className="font-semibold mb-1">发音难易度</div>
+                              <p className="text-sm text-gray-600">
+                                评估命名是否容易发音，包括字数、音节、生僻字等因素。
+                                简单易读的名称更容易传播。
+                              </p>
+                              <div className="flex gap-2 mt-2">
+                                <Badge variant="outline" className="text-green-600 border-green-300">容易</Badge>
+                                <Badge variant="outline" className="text-yellow-600 border-yellow-300">中等</Badge>
+                                <Badge variant="outline" className="text-red-600 border-red-300">困难</Badge>
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start gap-3">
+                            <div className="p-2 bg-purple-100 rounded-lg">
+                              <Star className="h-5 w-5 text-purple-600" />
+                            </div>
+                            <div>
+                              <div className="font-semibold mb-1">记忆难度</div>
+                              <p className="text-sm text-gray-600">
+                                评估用户是否容易记住这个名称，包括独特性、关联性、简洁性等。
+                                好记的名称降低用户认知成本。
+                              </p>
+                              <div className="flex gap-2 mt-2">
+                                <Badge variant="outline" className="text-green-600 border-green-300">容易</Badge>
+                                <Badge variant="outline" className="text-yellow-600 border-yellow-300">中等</Badge>
+                                <Badge variant="outline" className="text-red-600 border-red-300">困难</Badge>
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="flex items-start gap-3">
+                            <div className="p-2 bg-orange-100 rounded-lg">
+                              <AlertCircle className="h-5 w-5 text-orange-600" />
+                            </div>
+                            <div>
+                              <div className="font-semibold mb-1">商标注册风险</div>
+                              <p className="text-sm text-gray-600">
+                                初步评估名称的商标注册可行性，通用词汇风险较高，
+                                独特组合风险较低。建议正式注册前查询商标数据库。
+                              </p>
+                              <div className="flex gap-2 mt-2">
+                                <Badge variant="outline" className="text-green-600 border-green-300">低风险</Badge>
+                                <Badge variant="outline" className="text-yellow-600 border-yellow-300">中风险</Badge>
+                                <Badge variant="outline" className="text-red-600 border-red-300">高风险</Badge>
+                              </div>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </div>
+
+                  <Separator className="my-6" />
+
+                  {/* 评分维度 */}
+                  <div>
+                    <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                      <TrendingUp className="h-5 w-5 text-purple-500" />
+                      多维度评分体系
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="font-semibold mb-2">创意性 (1-10分)</div>
+                          <p className="text-sm text-gray-600">
+                            评估名称的新颖程度和独特性。创意性高的名称更容易吸引用户注意，
+                            建立品牌识别度。
+                          </p>
+                        </CardContent>
+                      </Card>
+                      
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="font-semibold mb-2">易记性 (1-10分)</div>
+                          <p className="text-sm text-gray-600">
+                            评估名称是否容易被用户记住。简短、有节奏感、有意义的名称
+                            更容易在用户心中留下印象。
+                          </p>
+                        </CardContent>
+                      </Card>
+                      
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="font-semibold mb-2">品牌契合度 (1-10分)</div>
+                          <p className="text-sm text-gray-600">
+                            评估名称与品牌调性、目标用户、产品定位的匹配程度。
+                            契合度高的名称能强化品牌形象。
+                          </p>
+                        </CardContent>
+                      </Card>
+                      
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="font-semibold mb-2">国际化潜力 (1-10分)</div>
+                          <p className="text-sm text-gray-600">
+                            评估名称在国际市场的适用性，包括跨文化理解难度、
+                            发音友好度、负面含义排查等。
+                          </p>
+                        </CardContent>
+                      </Card>
+                    </div>
+
+                    <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                      <div className="flex items-start gap-2">
+                        <Info className="h-5 w-5 text-blue-600 mt-0.5" />
+                        <div className="text-sm text-gray-700">
+                          <strong>综合得分</strong>是以上四个维度的加权平均，
+                          帮助您快速筛选出整体表现最佳的命名方案。
+                          建议结合具体业务场景和品牌策略做最终决策。
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  {/* 返回按钮 */}
+                  <div className="mt-8 flex justify-center">
+                    <Button 
+                      size="lg" 
+                      onClick={() => setActiveTab('input')}
+                      className="gap-2"
+                    >
+                      <Sparkles className="h-5 w-5" />
+                      开始生成命名
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+};
+
+// 可行性徽章组件
+const FeasibilityBadge = ({ level }) => {
+  const config = {
+    easy: { label: '容易', className: 'bg-green-100 text-green-700 border-green-300' },
+    medium: { label: '中等', className: 'bg-yellow-100 text-yellow-700 border-yellow-300' },
+    hard: { label: '困难', className: 'bg-red-100 text-red-700 border-red-300' }
+  };
+  const { label, className } = config[level] || config.medium;
+  return <Badge variant="outline" className={className}>{label}</Badge>;
+};
+
+// 风险徽章组件
+const RiskBadge = ({ level }) => {
+  const config = {
+    low: { label: '低风险', className: 'bg-green-100 text-green-700 border-green-300' },
+    medium: { label: '中风险', className: 'bg-yellow-100 text-yellow-700 border-yellow-300' },
+    high: { label: '高风险', className: 'bg-red-100 text-red-700 border-red-300' }
+  };
+  const { label, className } = config[level] || config.medium;
+  return <Badge variant="outline" className={className}>{label}</Badge>;
+};
+
+// 评分条组件
+const ScoreBar = ({ label, score }) => {
+  const getColor = (score) => {
+    if (score >= 8) return 'bg-green-500';
+    if (score >= 6) return 'bg-blue-500';
+    if (score >= 4) return 'bg-yellow-500';
+    return 'bg-red-500';
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between text-sm mb-1">
+        <span className="text-gray-600">{label}</span>
+        <span className="font-medium">{score}/10</span>
+      </div>
+      <Progress value={score * 10} className="h-2" />
+    </div>
+  );
+};
+
+export default Index;
